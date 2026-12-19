@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102a43">
+    <title>California Home Value Estimator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="topbar">
+        <div class="brand">Home Value</div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">CALIFORNIA HOUSING ESTIMATOR</p>
+          <h1>A clearer view<br>of home value.</h1>
+          <p class="hero-description">
+            Enter neighborhood and housing details to estimate the median home
+            value using a machine-learning model.
+          </p>
+        </div>
+
+        <section class="form-card" aria-labelledby="form-title">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">PROPERTY DETAILS</p>
+              <h2 id="form-title">Build your estimate</h2>
+            </div>
+          </div>
+
+          <form id="prediction-form">
+            <div class="field-grid">
+              <label>
+                Median income <span class="field-hint">($10,000s)</span>
+                <input name="median_income" type="number" min="0" step="any" value="3.87" required>
+              </label>
+              <label>
+                Median age
+                <input name="housing_median_age" type="number" min="0" step="any" value="29" required>
+              </label>
+              <label>
+                Total rooms
+                <input name="total_rooms" type="number" min="1" step="any" value="1665" required>
+              </label>
+              <label>
+                Total bedrooms <span class="field-hint">(optional)</span>
+                <input name="total_bedrooms" type="number" min="0" step="any" placeholder="Uses dataset median if blank">
+              </label>
+              <label>
+                Population
+                <input name="population" type="number" min="0" step="any" value="733" required>
+              </label>
+              <label>
+                Households
+                <input name="households" type="number" min="1" step="any" value="348" required>
+              </label>
+              <label>
+                Longitude
+                <input name="longitude" type="number" min="-180" max="180" step="any" value="-121.89" required>
+              </label>
+              <label>
+                Latitude
+                <input name="latitude" type="number" min="-90" max="90" step="any" value="37.77" required>
+              </label>
+              <label>
+                Ocean proximity
+                <select name="ocean_proximity" required>
+                  {% for category in ocean_categories %}
+                    {% set labels = {"INLAND": "INLAND", "NEAR BAY": "NEAR BAY", "NEAR OCEAN": "NEAR OCEAN", "<1H OCEAN": "<1H OCEAN", "ISLAND": "ISLAND"} %}
+                    <option value="{{ category }}" {% if category == "INLAND" %}selected{% endif %}>{{ labels.get(category, category) }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+            </div>
+
+            <button type="submit" id="submit-button">
+              <span>Estimate home value</span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <p class="form-footnote">Your details are used only to calculate this estimate.</p>
+          </form>
+
+          <div id="result" class="result-panel" aria-live="polite" hidden>
+            <p class="eyebrow">ESTIMATED MEDIAN VALUE</p>
+            <p id="result-value" class="result-value"></p>
+            <p id="result-caption" class="result-caption"></p>
+          </div>
+          <p id="error-message" class="error-message" role="alert" hidden></p>
+        </section>
+      </section>
+
+    </main>
+    <script>
+      const form = document.querySelector("#prediction-form");
+      const button = document.querySelector("#submit-button");
+      const result = document.querySelector("#result");
+      const resultValue = document.querySelector("#result-value");
+      const resultCaption = document.querySelector("#result-caption");
+      const errorMessage = document.querySelector("#error-message");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        result.hidden = true;
+        errorMessage.hidden = true;
+        button.disabled = true;
+        button.querySelector("span:first-child").textContent = "Calculating...";
+
+        const formData = new FormData(form);
+        const payload = Object.fromEntries(formData.entries());
+        for (const [key, value] of Object.entries(payload)) {
+          if (key !== "ocean_proximity" && value !== "") {
+            payload[key] = Number(value);
+          }
+        }
+        if (payload.total_bedrooms === "") {
+          payload.total_bedrooms = null;
+        }
+
+        try {
+          const response = await fetch("/api/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || "The prediction could not be calculated.");
+          }
+
+          resultValue.textContent = new Intl.NumberFormat("en-US", {
+            style: "currency",
+            currency: "USD",
+            maximumFractionDigits: 0,
+          }).format(data.predicted_median_house_value);
+          resultCaption.textContent = `Calculated with ${data.model}`;
+          result.hidden = false;
+        } catch (error) {
+          errorMessage.textContent = error.message;
+          errorMessage.hidden = false;
+        } finally {
+          button.disabled = false;
+          button.querySelector("span:first-child").textContent = "Estimate home value";
+        }
+      });
+    </script>
+  </body>
+</html>
